@@ -1,0 +1,68 @@
+---
+- name: Deploy configurable Nginx website
+  hosts: webservers
+  become: true
+  gather_facts: true
+
+  vars:
+    app_name: "мой Ansible"
+    root_dir: "/var/www/ansible-site"
+    nginx_port: 8080
+
+  tasks:
+    - name: yстановить Nginx
+      ansible.builtin.apt:
+        name: nginx
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: cоздать каталог сайта
+      ansible.builtin.file:
+        path: "{{ root_dir }}"
+        state: directory
+        owner: www-data
+        group: www-data
+        mode: "0755"
+
+    - name: создать HTML-страницу из шаблона
+      ansible.builtin.template:
+        src: templates/index.html.j2
+        dest: "{{ root_dir }}/index.html"
+        owner: www-data
+        group: www-data
+        mode: "0644"
+
+    - name: создать конфигурацию Nginx из шаблона
+      ansible.builtin.template:
+        src: templates/nginx.conf.j2
+        dest: /etc/nginx/sites-available/ansible-site
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: включить конфигурацию сайта
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/ansible-site
+        dest: /etc/nginx/sites-enabled/ansible-site
+        state: link
+
+    - name: отключить стандартный сайт Nginx
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/default
+        state: absent
+
+    - name: проверить конфигурацию Nginx
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+    - name: убедиться, что Nginx запущен и включен при загрузке
+      ansible.builtin.service:
+        name: nginx
+        state: started
+        enabled: true
+
+    - name: перечитать конфигурацию Nginx
+      ansible.builtin.service:
+        name: nginx
+        state: reloaded
